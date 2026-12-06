@@ -81,6 +81,24 @@ Abre la dirección de GitHub Pages en el celular:
 
 ---
 
+## Bot de Telegram (opcional)
+
+Le escribes **"Hola"** a tu bot y te pregunta paso a paso, con botones, lo mismo que el formulario de la app: tipo, fecha, concepto, categoría, cuenta, valor y notas. Al confirmar, el movimiento queda guardado en la app. También responde **"saldos"** y **"resumen"**.
+
+El bot es un programa en `supabase/functions/telegram-bot/index.ts` que corre gratis en Supabase. Solo responde a la cuenta de Telegram que conectes desde la app.
+
+1. **Crear el bot:** en Telegram, abre **@BotFather** y envía `/newbot`. Ponle un nombre y un usuario terminado en `bot`. Copia el **token** que te entrega y no lo compartas.
+2. **Tablas del bot:** en Supabase abre **SQL Editor → New query**, pega el contenido de [`supabase/telegram.sql`](supabase/telegram.sql) y pulsa **Run**.
+3. **Crear la función:** en Supabase ve a **Edge Functions → Deploy a new function → Via Editor**.
+   - Nombre: `telegram-bot`.
+   - Borra el código de ejemplo y pega todo [`index.ts`](supabase/functions/telegram-bot/index.ts).
+   - Pulsa **Deploy**.
+   - En la configuración de la función, desactiva **Verify JWT** (o "Enforce JWT verification") y guarda. Telegram no envía esa verificación; el bot usa su propia clave secreta.
+4. **Guardar el token:** en **Edge Functions → Secrets** agrega `TELEGRAM_BOT_TOKEN` con el token del paso 1.
+5. **Activar:** abre en el navegador `https://<tu-proyecto>.supabase.co/functions/v1/telegram-bot?setup=1`. Debe decir "✅ Bot activado".
+6. **Conectar tu Telegram:** en la app ve a **Configuración → Bot de Telegram → Conectar mi Telegram** y envíale al bot el mensaje `/start CÓDIGO` que aparece.
+7. **Probar:** escríbele **Hola** al bot.
+
 ## Uso mensual recomendado
 
 1. Descarga el extracto del mes (débito y tarjeta) desde la página de tu banco.

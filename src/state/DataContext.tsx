@@ -107,6 +107,18 @@ export function DataProvider({ children, userKey }: { children: ReactNode; userK
 
   useEffect(() => { void reload() }, [reload, userKey])
 
+  // Al volver a la app (otra pestaña, o después de usar el bot de Telegram), traer lo nuevo
+  const lastLoad = useRef(0)
+  useEffect(() => { if (!loading) lastLoad.current = Date.now() }, [loading])
+  useEffect(() => {
+    const onVisible = () => {
+      if (document.visibilityState === 'visible' && Date.now() - lastLoad.current > 15_000) void reload()
+    }
+    document.addEventListener('visibilitychange', onVisible)
+    window.addEventListener('focus', onVisible)
+    return () => { document.removeEventListener('visibilitychange', onVisible); window.removeEventListener('focus', onVisible) }
+  }, [reload])
+
   const insert = useCallback<DataApi['insert']>(async (table, rows) => {
     if (!rows.length) return
     setDb((d) => ({ ...d, [table]: table === 'transactions' ? sortTx([...(rows as Transaction[]), ...d.transactions]) : [...d[table], ...rows] }))

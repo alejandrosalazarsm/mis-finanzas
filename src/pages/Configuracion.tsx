@@ -11,6 +11,7 @@ import { parseFinanzasSheet, type ExcelImportResult } from '../lib/importExcel'
 import type { Account, Recurring, TxType } from '../lib/types'
 import { Badge, Button, Card, Field, IconButton, Input, Modal, PageHeader, Select } from '../components/ui'
 import { CategorySelect, MoneyInput } from '../components/inputs'
+import { TelegramLink } from '../components/TelegramLink'
 
 export default function Configuracion() {
   const { email, signOut } = useAuth()
@@ -23,6 +24,7 @@ export default function Configuracion() {
           {isCloud && <div className="flex items-center justify-between gap-3 text-sm"><span className="text-ink-2">Sesión: {email}</span><Button size="sm" onClick={() => void signOut()}><LogOut className="size-4" /> Cerrar sesión</Button></div>}
         </Card>
         <Accounts />
+        {isCloud && <TelegramLink />}
         <ExcelImport />
         <RecurringSection />
         <Backup />

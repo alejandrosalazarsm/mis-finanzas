@@ -1,7 +1,7 @@
 export type AccountKind = 'debito' | 'credito'
 export type CategoryKind = 'ingreso' | 'gasto'
 export type TxType = 'ingreso' | 'gasto' | 'pago_tarjeta'
-export type TxSource = 'manual' | 'import_excel' | 'import_banco' | 'recurrente'
+export type TxSource = 'manual' | 'import_excel' | 'import_banco' | 'recurrente' | 'telegram'
 /** Clasificación para la regla 50/30/20 */
 export type GroupClass = 'necesidad' | 'gusto' | 'ahorro' | 'ingreso'
 
