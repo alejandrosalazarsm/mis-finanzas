@@ -1,6 +1,7 @@
 import * as XLSX from 'xlsx'
 import { isoToDmy } from './format'
 import type { Account, Category, Transaction } from './types'
+import { isRefund } from './analytics'
 
 const TYPE_LABEL = { ingreso: 'Ingreso', gasto: 'Gasto', pago_tarjeta: 'Pago tarjeta' } as const
 
@@ -9,7 +10,7 @@ export function txRows(txs: Transaction[], cats: Map<string, Category>, accounts
   return txs.map((t) => ({
     Fecha: isoToDmy(t.date),
     Concepto: t.concept,
-    Tipo: TYPE_LABEL[t.type],
+    Tipo: isRefund(t) ? 'Reembolso' : TYPE_LABEL[t.type],
     Categoría: t.category_id ? cats.get(t.category_id)?.name ?? '' : '',
     Cuenta: acc.get(t.account_id) ?? '',
     'Pagada desde': t.from_account_id ? acc.get(t.from_account_id) ?? '' : '',

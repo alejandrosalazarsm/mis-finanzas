@@ -4,6 +4,7 @@ import { useData } from '../state/DataContext'
 import { useToast } from '../state/Toast'
 import { addMonths, money, monthLabel, monthOf, pct, uid } from '../lib/format'
 import { budgetFor } from '../lib/insights'
+import { expenseDelta } from '../lib/analytics'
 import { Button, Card, Field, IconButton, PageHeader, Progress, Segmented } from '../components/ui'
 import { CategorySelect, MoneyInput } from '../components/inputs'
 import { MonthNav, useDefaultMonth } from '../components/filters'
@@ -19,7 +20,7 @@ export default function Presupuestos() {
 
   const spentBy = useMemo(() => {
     const m = new Map<string, number>()
-    for (const t of db.transactions) if (t.type === 'gasto' && t.category_id && monthOf(t.date) === month) m.set(t.category_id, (m.get(t.category_id) ?? 0) + t.amount)
+    for (const t of db.transactions) if (t.category_id && monthOf(t.date) === month && expenseDelta(t)) m.set(t.category_id, (m.get(t.category_id) ?? 0) + expenseDelta(t))
     return m
   }, [db.transactions, month])
 
@@ -27,7 +28,7 @@ export default function Presupuestos() {
   const avgBy = useMemo(() => {
     const ms = [1, 2, 3].map((i) => addMonths(month, -i))
     const m = new Map<string, number>()
-    for (const t of db.transactions) if (t.type === 'gasto' && t.category_id && ms.includes(monthOf(t.date))) m.set(t.category_id, (m.get(t.category_id) ?? 0) + t.amount / 3)
+    for (const t of db.transactions) if (t.category_id && ms.includes(monthOf(t.date)) && expenseDelta(t)) m.set(t.category_id, (m.get(t.category_id) ?? 0) + expenseDelta(t) / 3)
     return m
   }, [db.transactions, month])
 

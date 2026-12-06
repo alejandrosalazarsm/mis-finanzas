@@ -4,7 +4,7 @@ import { learnFrom, looksLikeCardPayment, matchRule, normalizeConcept } from '..
 import { buildSeed } from '../seed'
 import { parseFinanzasSheet } from '../importExcel'
 import { buildBankRows, similar } from '../importBank'
-import { balances, monthlyTotals } from '../analytics'
+import { balances, byCategory, catMap, monthlyTotals, setExpenseCategories } from '../analytics'
 import { detectRecurring, generateInsights } from '../insights'
 import type { Account, BankMapping, Transaction } from '../types'
 
@@ -134,6 +134,25 @@ describe('importador de extractos', () => {
   it('compara conceptos parecidos', () => {
     expect(similar('D1 AMSTERDAM', 'COMPRA D1 AMSTERDAM')).toBe(true)
     expect(similar('SPOTIFY', 'NETFLIX')).toBe(false)
+  })
+})
+
+describe('reembolsos', () => {
+  setExpenseCategories(seed.categories.filter((c) => c.kind === 'gasto').map((c) => c.id))
+  const cena = tx({ date: '2026-11-10', concept: 'Cena amigos', amount: 300_000, category_id: cat('Comida'), account_id: credit.id })
+  const devuelven = tx({ date: '2026-11-11', concept: 'Transferencia amigos', type: 'ingreso', amount: 200_000, category_id: cat('Comida'), account_id: debit.id })
+  const salario = tx({ date: '2026-11-01', type: 'ingreso', amount: 5_000_000, category_id: cat('Salario') })
+  it('resta del gasto de la categoría y no cuenta como ingreso', () => {
+    const [m] = monthlyTotals([cena, devuelven, salario], ['2026-11'])
+    expect(m.gastos).toBe(100_000)
+    expect(m.ingresos).toBe(5_000_000)
+    expect(byCategory([cena, devuelven], catMap(seed.categories), 'gasto')[0].value).toBe(100_000)
+    expect(byCategory([cena, devuelven, salario], catMap(seed.categories), 'ingreso').map((s) => s.name)).toEqual(['Salario'])
+  })
+  it('mueve el dinero como en el banco', () => {
+    const b = balances([debit, credit], [cena, devuelven])
+    expect(b.get(credit.id)).toBe(300_000) // la tarjeta debe la cena completa
+    expect(b.get(debit.id)).toBe(200_000) // el débito recibe la transferencia
   })
 })
 

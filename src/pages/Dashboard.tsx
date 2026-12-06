@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom'
 import { ArrowRight, Upload } from 'lucide-react'
 import { useData } from '../state/DataContext'
 import { addMonths, isoToDmy, money, monthLabel, monthOf, monthRange, pct } from '../lib/format'
-import { balances, byGroup, catMap, monthlyTotals } from '../lib/analytics'
+import { balances, byGroup, catMap, expenseDelta, monthlyTotals } from '../lib/analytics'
 import { budgetFor, generateInsights } from '../lib/insights'
 import { Card, Empty, PageHeader, Progress, Button } from '../components/ui'
 import { MonthNav, useDefaultMonth } from '../components/filters'
@@ -34,7 +34,7 @@ export default function Dashboard() {
   const budgetRows = useMemo(() => db.categories.map((c) => {
     const b = budgetFor(db.budgets, c.id, month)
     if (!b) return null
-    const spent = monthTx.filter((t) => t.type === 'gasto' && t.category_id === c.id).reduce((s, t) => s + t.amount, 0)
+    const spent = monthTx.filter((t) => t.category_id === c.id).reduce((s, t) => s + expenseDelta(t), 0)
     return { c, b, spent }
   }).filter((x): x is NonNullable<typeof x> => !!x).sort((a, b) => b.spent / b.b - a.spent / a.b).slice(0, 5), [db.categories, db.budgets, monthTx, month])
 

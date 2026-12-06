@@ -9,6 +9,8 @@ export interface BankRow {
   concept: string
   amount: number
   type: TxType
+  /** ingreso que devuelve un gasto (la categoría es de gasto) */
+  refund: boolean
   category_id: string | null
   suggested: boolean
   duplicate: boolean
@@ -95,12 +97,14 @@ export function buildBankRows(
     }
     let category_id: string | null = null
     let suggested = false
+    let refund = false
     if (type !== 'pago_tarjeta') {
       const m = matchRule(concept, ctx.rules)
       const c = m?.rule.category_id ? cats.get(m.rule.category_id) : undefined
       if (c && c.kind === type) { category_id = c.id; suggested = true }
+      else if (c && type === 'ingreso' && m!.rule.type === 'ingreso' && c.kind === 'gasto') { category_id = c.id; suggested = true; refund = true }
     }
-    out.push({ key: i, date, concept: concept || '(sin concepto)', amount: Math.abs(signed), type, category_id, suggested, duplicate: false, include: true })
+    out.push({ key: i, date, concept: concept || '(sin concepto)', amount: Math.abs(signed), type, refund, category_id, suggested, duplicate: false, include: true })
   }
   // Duplicados: misma cuenta, ±1 día, mismo valor y concepto parecido
   const sameAcc = ctx.existing.filter((t) => t.account_id === account.id || t.from_account_id === account.id)

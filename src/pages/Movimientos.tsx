@@ -4,7 +4,7 @@ import { Check, Copy, Download, Pencil, Search, Sparkles, Trash2, Upload, Inbox 
 import { useData } from '../state/DataContext'
 import { useToast } from '../state/Toast'
 import { addMonths, isoToDmy, money, monthLabel, monthOf, todayIso } from '../lib/format'
-import { catMap, filterTx } from '../lib/analytics'
+import { catMap, expenseDelta, filterTx, isIncome, isRefund } from '../lib/analytics'
 import { downloadCsv, downloadXlsx, txRows } from '../lib/exporter'
 import type { Transaction, TxType } from '../lib/types'
 import { Badge, Button, Card, cx, Empty, IconButton, Input, Modal, PageHeader, Segmented, Select } from '../components/ui'
@@ -13,9 +13,10 @@ import { useTxForm } from '../components/Layout'
 import { BankImport } from '../components/BankImport'
 
 export function TxAmount({ tx, className }: { tx: Transaction; className?: string }) {
-  const cls = tx.type === 'ingreso' ? 'text-pos' : tx.type === 'pago_tarjeta' ? 'text-ink-2' : 'text-ink'
+  const refund = isRefund(tx)
+  const cls = refund ? 'text-ink-2' : tx.type === 'ingreso' ? 'text-pos' : tx.type === 'pago_tarjeta' ? 'text-ink-2' : 'text-ink'
   const sign = tx.type === 'ingreso' ? '+' : tx.type === 'gasto' ? '−' : '↔'
-  return <span className={cx('tabular shrink-0 font-medium', cls, className)}>{sign} {money(tx.amount)}</span>
+  return <span className={cx('tabular shrink-0 font-medium', cls, className)} title={refund ? 'Reembolso: se resta del gasto de su categoría' : undefined}>{sign} {money(tx.amount)}</span>
 }
 
 type View = 'todos' | 'pendientes'
@@ -32,7 +33,7 @@ export default function Movimientos() {
   const [period, setPeriod] = useState<string>(params.get('mes') ?? 'todo') // 'todo' | aaaa-mm | aaaa
   const [search, setSearch] = useState('')
   const [account, setAccount] = useState('')
-  const [type, setType] = useState<'' | TxType>('')
+  const [type, setType] = useState<'' | TxType | 'reembolso'>('')
   const [category, setCategory] = useState<string | null>(params.get('categoria'))
   const [selected, setSelected] = useState<Set<string>>(new Set())
   const [limit, setLimit] = useState(PAGE)
@@ -52,7 +53,8 @@ export default function Movimientos() {
     if (/^\d{4}-\d{2}$/.test(period)) from = to = period
     else if (/^\d{4}$/.test(period)) { from = `${period}-01`; to = `${period}-12` }
     let list = filterTx(db.transactions, { fromMonth: from, toMonth: to, accountIds: account ? [account] : [], search, categoryIds: category && category !== 'sin' ? [category] : [] }, cats)
-    if (type) list = list.filter((t) => t.type === type)
+    if (type === 'reembolso') list = list.filter(isRefund)
+    else if (type) list = list.filter((t) => t.type === type && !(type === 'ingreso' && isRefund(t)))
     if (category === 'sin') list = list.filter((t) => !t.category_id && t.type !== 'pago_tarjeta')
     if (view === 'pendientes') list = list.filter((t) => t.type !== 'pago_tarjeta' && (!t.category_id || t.category_suggested))
     return list
@@ -61,7 +63,7 @@ export default function Movimientos() {
   const pendingCount = useMemo(() => db.transactions.filter((t) => t.type !== 'pago_tarjeta' && (!t.category_id || t.category_suggested)).length, [db.transactions])
   const totals = useMemo(() => {
     let inc = 0, exp = 0
-    for (const t of filtered) { if (t.type === 'ingreso') inc += t.amount; else if (t.type === 'gasto') exp += t.amount }
+    for (const t of filtered) { if (isIncome(t)) inc += t.amount; else exp += expenseDelta(t) }
     return { inc, exp }
   }, [filtered])
 
@@ -124,11 +126,12 @@ export default function Movimientos() {
             <option value="">Todas las cuentas</option>
             {db.accounts.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
           </Select>
-          <Select value={type} onChange={(e) => setType(e.target.value as TxType | '')} aria-label="Tipo">
+          <Select value={type} onChange={(e) => setType(e.target.value as TxType | 'reembolso' | '')} aria-label="Tipo">
             <option value="">Todos los tipos</option>
             <option value="gasto">Gastos</option>
             <option value="ingreso">Ingresos</option>
             <option value="pago_tarjeta">Pagos de tarjeta</option>
+            <option value="reembolso">Reembolsos</option>
           </Select>
           <Select value={category ?? ''} onChange={(e) => setCategory(e.target.value || null)} aria-label="Categoría">
             <option value="">Todas las categorías</option>
@@ -198,13 +201,14 @@ export default function Movimientos() {
                           <Badge>Pago tarjeta{t.from_account_id ? ` · desde ${accName(t.from_account_id)}` : ''}</Badge>
                         ) : view === 'pendientes' ? (
                           <div className="flex items-center gap-1">
-                            <CategorySelect value={t.category_id} kind={t.type} categories={db.categories} groups={db.category_groups} onChange={(id) => void setCategoryFor(t, id)} />
+                            <CategorySelect value={t.category_id} kind={isRefund(t) ? 'gasto' : t.type} categories={db.categories} groups={db.category_groups} onChange={(id) => void setCategoryFor(t, id)} />
                             {t.category_suggested && <IconButton label="Confirmar sugerencia" onClick={() => void confirmSuggested([t.id])}><Check className="size-4 text-pos" /></IconButton>}
                           </div>
                         ) : (
                           <span className="inline-flex items-center gap-1.5">
                             {t.category_id ? <><span className="size-2 rounded-full" style={{ background: cats.get(t.category_id)?.color }} />{cats.get(t.category_id)?.name}</> : <span className="text-muted">Sin categoría</span>}
                             {t.category_suggested && <Badge tone="brand">sugerida</Badge>}
+                            {isRefund(t) && <Badge>reembolso</Badge>}
                           </span>
                         )}
                       </td>

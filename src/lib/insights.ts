@@ -1,4 +1,4 @@
-import { isExpense } from './analytics'
+import { expenseDelta, isExpense, isIncome } from './analytics'
 import { addMonths, daysInMonth, money, monthLabel, monthOf, pct, todayIso } from './format'
 import type { Budget, Category, CategoryGroup, Transaction } from './types'
 
@@ -35,8 +35,8 @@ export function generateInsights(inp: InsightInput): Insight[] {
 
   const inMonth = (m: string) => txs.filter((t) => monthOf(t.date) === m)
   const cur = inMonth(month)
-  const ingresos = cur.filter((t) => t.type === 'ingreso').reduce((s, t) => s + t.amount, 0)
-  const gastos = cur.filter(isExpense).reduce((s, t) => s + t.amount, 0)
+  const ingresos = cur.filter(isIncome).reduce((s, t) => s + t.amount, 0)
+  const gastos = cur.reduce((s, t) => s + expenseDelta(t), 0)
 
   if (cur.length === 0) {
     return [{ level: 'info', title: 'Sin movimientos en ' + monthLabel(month), detail: 'Registra o importa movimientos para ver recomendaciones.' }]
@@ -58,7 +58,7 @@ export function generateInsights(inp: InsightInput): Insight[] {
     const days = daysInMonth(month)
     if (day < days && day >= 5) {
       const projected = (gastos / day) * days
-      const prevGastos = inMonth(addMonths(month, -1)).filter(isExpense).reduce((s, t) => s + t.amount, 0)
+      const prevGastos = inMonth(addMonths(month, -1)).reduce((s, t) => s + expenseDelta(t), 0)
       const diff = prevGastos > 0 ? projected / prevGastos - 1 : 0
       out.push({
         level: prevGastos > 0 && diff > 0.1 ? 'aviso' : 'info',
@@ -72,7 +72,7 @@ export function generateInsights(inp: InsightInput): Insight[] {
   const prevMonths = [1, 2, 3].map((i) => addMonths(month, -i))
   const perCat = (list: Transaction[]) => {
     const m = new Map<string, number>()
-    for (const t of list) if (isExpense(t) && t.category_id) m.set(t.category_id, (m.get(t.category_id) ?? 0) + t.amount)
+    for (const t of list) { const v = expenseDelta(t); if (v && t.category_id) m.set(t.category_id, (m.get(t.category_id) ?? 0) + v) }
     return m
   }
   const curCat = perCat(cur)
@@ -101,10 +101,11 @@ export function generateInsights(inp: InsightInput): Insight[] {
   if (ingresos > 0) {
     let need = 0, want = 0
     for (const t of cur) {
-      if (!isExpense(t)) continue
+      const v = expenseDelta(t)
+      if (!v) continue
       const g = t.category_id ? grp.get(cat.get(t.category_id)?.group_id ?? '') : undefined
-      if (g?.class === 'necesidad') need += t.amount
-      else want += t.amount
+      if (g?.class === 'necesidad') need += v
+      else want += v
     }
     const n = need / ingresos, w = want / ingresos, s = 1 - n - w
     const ok = n <= 0.55 && w <= 0.35 && s >= 0.15

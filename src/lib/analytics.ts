@@ -12,6 +12,22 @@ export function isExpense(t: Pick<Transaction, 'type' | 'category_id'>): boolean
   return t.type === 'gasto' && !isSavingTx(t)
 }
 
+let expenseCats = new Set<string>()
+/** Ids de las categorías de gasto. Un INGRESO con categoría de gasto es un reembolso (ej. amigos devuelven su parte). */
+export function setExpenseCategories(ids: Iterable<string>) { expenseCats = new Set(ids) }
+/** Reembolso: dinero que entra pero que devuelve un gasto. Resta del gasto de esa categoría y NO es ingreso. */
+export function isRefund(t: Pick<Transaction, 'type' | 'category_id'>): boolean {
+  return t.type === 'ingreso' && !!t.category_id && expenseCats.has(t.category_id)
+}
+/** Ingreso real (excluye reembolsos) */
+export function isIncome(t: Pick<Transaction, 'type' | 'category_id'>): boolean {
+  return t.type === 'ingreso' && !isRefund(t)
+}
+/** Aporte al gasto neto: + gasto de consumo, − reembolso, 0 lo demás */
+export function expenseDelta(t: Pick<Transaction, 'type' | 'category_id' | 'amount'>): number {
+  return isExpense(t) ? t.amount : isRefund(t) ? -t.amount : 0
+}
+
 export interface TxFilter {
   fromMonth?: string | null
   toMonth?: string | null
@@ -74,9 +90,9 @@ export function monthlyTotals(txs: Transaction[], months: string[]): MonthTotals
   for (const t of txs) {
     const r = map.get(monthOf(t.date))
     if (!r) continue
-    if (t.type === 'ingreso') r.ingresos += t.amount
+    if (isIncome(t)) r.ingresos += t.amount
     else if (isSavingTx(t)) r.ahorroInv += t.amount
-    else if (t.type === 'gasto') r.gastos += t.amount
+    else r.gastos += expenseDelta(t)
   }
   for (const r of map.values()) {
     r.neto = r.ingresos - r.gastos
@@ -87,7 +103,7 @@ export function monthlyTotals(txs: Transaction[], months: string[]): MonthTotals
 
 export function sumBy(txs: Transaction[], type: 'ingreso' | 'gasto'): number {
   let s = 0
-  for (const t of txs) if (type === 'gasto' ? isExpense(t) : t.type === type) s += t.amount
+  for (const t of txs) s += type === 'gasto' ? expenseDelta(t) : isIncome(t) ? t.amount : 0
   return s
 }
 
@@ -96,15 +112,16 @@ export interface Slice { id: string; name: string; value: number; color: string;
 export function byCategory(txs: Transaction[], cats: Map<string, Category>, type: 'ingreso' | 'gasto'): Slice[] {
   const m = new Map<string, Slice>()
   for (const t of txs) {
-    if (type === 'gasto' ? !isExpense(t) : t.type !== type) continue
+    const v = type === 'gasto' ? expenseDelta(t) : isIncome(t) ? t.amount : 0
+    if (!v) continue
     const id = t.category_id ?? 'sin'
     const c = t.category_id ? cats.get(t.category_id) : undefined
     let s = m.get(id)
     if (!s) { s = { id, name: c?.name ?? 'Sin categoría', value: 0, color: c?.color ?? '#9ca3af', count: 0 }; m.set(id, s) }
-    s.value += t.amount
-    s.count++
+    s.value += v
+    if (v > 0) s.count++
   }
-  return [...m.values()].sort((a, b) => b.value - a.value)
+  return [...m.values()].filter((s) => s.value > 0).sort((a, b) => b.value - a.value)
 }
 
 /** Paleta categórica validada (orden fijo, no se recicla) */
@@ -114,7 +131,8 @@ export function byGroup(txs: Transaction[], cats: Map<string, Category>, groups:
   const gmap = new Map(groups.map((g) => [g.id, g]))
   const m = new Map<string, Slice>()
   for (const t of txs) {
-    if (type === 'gasto' ? !isExpense(t) : t.type !== type) continue
+    const v = type === 'gasto' ? expenseDelta(t) : isIncome(t) ? t.amount : 0
+    if (!v) continue
     const gid = (t.category_id && cats.get(t.category_id)?.group_id) || 'sin'
     const g = gmap.get(gid)
     let s = m.get(gid)
@@ -123,10 +141,10 @@ export function byGroup(txs: Transaction[], cats: Map<string, Category>, groups:
       s = { id: gid, name: g?.name ?? 'Sin categoría', value: 0, color: g ? groupColor(g, cats, idx) : '#9ca3af', count: 0 }
       m.set(gid, s)
     }
-    s.value += t.amount
-    s.count++
+    s.value += v
+    if (v > 0) s.count++
   }
-  return [...m.values()].sort((a, b) => b.value - a.value)
+  return [...m.values()].filter((s) => s.value > 0).sort((a, b) => b.value - a.value)
 }
 
 function groupColor(g: CategoryGroup, cats: Map<string, Category>, idx: number): string {
@@ -152,9 +170,10 @@ export function topConcepts(txs: Transaction[], n = 10): { name: string; value: 
 export function cumulativeByDay(txs: Transaction[], ym: string, days: number): number[] {
   const daily = new Array(days).fill(0)
   for (const t of txs) {
-    if (!isExpense(t) || monthOf(t.date) !== ym) continue
+    const v = expenseDelta(t)
+    if (!v || monthOf(t.date) !== ym) continue
     const d = +t.date.slice(8, 10)
-    if (d >= 1 && d <= days) daily[d - 1] += t.amount
+    if (d >= 1 && d <= days) daily[d - 1] += v
   }
   for (let i = 1; i < days; i++) daily[i] += daily[i - 1]
   return daily

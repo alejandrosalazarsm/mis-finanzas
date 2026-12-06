@@ -2,7 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { backend, emptyDB } from '../lib/backend'
 import { buildSeed } from '../lib/seed'
 import { learnFrom } from '../lib/rules'
-import { setSavingCategories } from '../lib/analytics'
+import { setExpenseCategories, setSavingCategories } from '../lib/analytics'
 import { monthOf, todayIso, uid, validIso, addMonths } from '../lib/format'
 import type { DB, TableName, Transaction, MerchantRule } from '../lib/types'
 import { useToast } from './Toast'
@@ -137,6 +137,7 @@ export function DataProvider({ children, userKey }: { children: ReactNode; userK
   useMemo(() => {
     const groups = new Set(db.category_groups.filter((g) => g.class === 'ahorro').map((g) => g.id))
     setSavingCategories(db.categories.filter((c) => groups.has(c.group_id)).map((c) => c.id))
+    setExpenseCategories(db.categories.filter((c) => c.kind === 'gasto').map((c) => c.id))
   }, [db.categories, db.category_groups])
 
   const value = useMemo(() => ({ db, loading, error, reload, insert, update, remove, addTransactions, updateTransaction, learn }), [db, loading, error, reload, insert, update, remove, addTransactions, updateTransaction, learn])

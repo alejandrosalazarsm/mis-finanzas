@@ -34,7 +34,10 @@ function FormBody({ mode, onClose }: { mode: FormMode; onClose: () => void }) {
   const [fromId, setFromId] = useState<string | null>(base.from_account_id ?? debit?.id ?? null)
   const [amount, setAmount] = useState<number | null>(base.amount ?? null)
   const [notes, setNotes] = useState(base.notes ?? '')
+  // Reembolso = ingreso que devuelve un gasto (ej. amigos te pagan su parte de una cena)
+  const [refund, setRefund] = useState(base.type === 'ingreso' && db.categories.find((c) => c.id === base.category_id)?.kind === 'gasto')
   const [touchedCat, setTouchedCat] = useState(!!base.category_id)
+  const catKind = type === 'ingreso' && refund ? 'gasto' : type === 'pago_tarjeta' ? null : type
   const [error, setError] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
 
@@ -45,11 +48,12 @@ function FormBody({ mode, onClose }: { mode: FormMode; onClose: () => void }) {
       if (acc?.kind !== 'credito' && credit) setAccountId(credit.id)
       setCategoryId(null)
     } else {
+      if (type !== 'ingreso') setRefund(false)
       const c = categoryId ? db.categories.find((x) => x.id === categoryId) : null
-      if (c && c.kind !== type) { setCategoryId(null); setSuggested(false) }
+      if (c && c.kind !== catKind) { setCategoryId(null); setSuggested(false) }
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [type])
+  }, [type, refund])
 
   // Sugerencia automática de categoría según el concepto
   const suggestion = useMemo(() => (concept.trim().length >= 2 ? matchRule(concept, db.merchant_rules) : null), [concept, db.merchant_rules])
@@ -58,7 +62,10 @@ function FormBody({ mode, onClose }: { mode: FormMode; onClose: () => void }) {
     const r = suggestion.rule
     if (r.type === 'pago_tarjeta') { setType('pago_tarjeta'); return }
     const c = r.category_id ? db.categories.find((x) => x.id === r.category_id) : null
-    if (c) { setType(c.kind); setCategoryId(c.id); setSuggested(true) }
+    if (c) {
+      const isRef = r.type === 'ingreso' && c.kind === 'gasto'
+      setType(isRef ? 'ingreso' : c.kind); setRefund(isRef); setCategoryId(c.id); setSuggested(true)
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [suggestion?.rule.id, touchedCat])
 
@@ -118,15 +125,18 @@ function FormBody({ mode, onClose }: { mode: FormMode; onClose: () => void }) {
             if (r.type === 'pago_tarjeta') setType('pago_tarjeta')
             else if (r.category_id) {
               const c = db.categories.find((x) => x.id === r.category_id)
-              if (c) { setType(c.kind); setCategoryId(c.id); setSuggested(false); setTouchedCat(true) }
+              if (c) {
+                const isRef = r.type === 'ingreso' && c.kind === 'gasto'
+                setType(isRef ? 'ingreso' : c.kind); setRefund(isRef); setCategoryId(c.id); setSuggested(false); setTouchedCat(true)
+              }
             }
             if (r.account_id && db.accounts.some((a) => a.id === r.account_id && a.active) && r.type !== 'pago_tarjeta') setAccountId(r.account_id)
           }} />
       </Field>
       {type !== 'pago_tarjeta' ? (
         <div className="grid gap-4 sm:grid-cols-2">
-          <Field label="Categoría">
-            <CategorySelect value={categoryId} kind={type} categories={db.categories} groups={db.category_groups}
+          <Field label={refund ? 'Categoría del gasto que te devuelven' : 'Categoría'}>
+            <CategorySelect value={categoryId} kind={catKind} categories={db.categories} groups={db.category_groups}
               onChange={(v) => { setCategoryId(v); setTouchedCat(true); setSuggested(false) }} />
             {suggested && categoryId && <Badge tone="brand" className="mt-1 w-fit"><Sparkles className="size-3" /> Sugerida según el concepto</Badge>}
           </Field>
@@ -150,6 +160,15 @@ function FormBody({ mode, onClose }: { mode: FormMode; onClose: () => void }) {
             </Select>
           </Field>
         </div>
+      )}
+      {type === 'ingreso' && (
+        <label className="flex items-start gap-2 rounded-lg border border-line bg-surface-2/50 p-3 text-sm">
+          <input type="checkbox" className="mt-0.5" checked={refund} onChange={(e) => { setRefund(e.target.checked); setCategoryId(null); setSuggested(false) }} />
+          <span>
+            <span className="font-medium">Es un reembolso de un gasto</span>
+            <span className="block text-xs text-muted">Ej.: pagaste la cena con la tarjeta y tus amigos te transfieren su parte. No cuenta como ingreso: se resta del gasto de la categoría que elijas.</span>
+          </span>
+        </label>
       )}
       <Field label="Notas (opcional)"><Textarea rows={2} value={notes} onChange={(e) => setNotes(e.target.value)} /></Field>
       {error && <p className="text-sm text-neg" role="alert">{error}</p>}

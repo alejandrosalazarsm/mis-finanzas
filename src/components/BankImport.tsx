@@ -200,14 +200,14 @@ function Wizard({ onClose }: { onClose: () => void }) {
                 <td className="tabular whitespace-nowrap px-2 py-1.5">{isoToDmy(i.date)}</td>
                 <td className="max-w-64 px-2 py-1.5"><span className="block truncate" title={i.concept}>{i.concept}</span>{i.duplicate && <Badge tone="warn">ya existe</Badge>}</td>
                 <td className="px-2 py-1.5">
-                  <Select className="h-8 w-36" value={i.type} onChange={(e) => setItem(i.key, { type: e.target.value as TxType, category_id: null, suggested: false })}>
-                    <option value="gasto">Gasto</option><option value="ingreso">Ingreso</option><option value="pago_tarjeta">Pago tarjeta</option>
+                  <Select className="h-8 w-36" value={i.refund ? 'reembolso' : i.type} onChange={(e) => { const v = e.target.value; setItem(i.key, { type: v === 'reembolso' ? 'ingreso' : (v as TxType), refund: v === 'reembolso', category_id: null, suggested: false }) }}>
+                    <option value="gasto">Gasto</option><option value="ingreso">Ingreso</option><option value="reembolso">Reembolso</option><option value="pago_tarjeta">Pago tarjeta</option>
                   </Select>
                 </td>
                 <td className="min-w-48 px-2 py-1.5">
                   {i.type === 'pago_tarjeta' ? <span className="text-muted">—</span> : (
                     <div className="flex items-center gap-1">
-                      <CategorySelect value={i.category_id} kind={i.type} categories={db.categories} groups={db.category_groups} onChange={(id) => setItem(i.key, { category_id: id, suggested: false })} />
+                      <CategorySelect value={i.category_id} kind={i.refund ? 'gasto' : i.type} categories={db.categories} groups={db.category_groups} onChange={(id) => setItem(i.key, { category_id: id, suggested: false })} />
                       {i.suggested && <Badge tone="brand">sugerida</Badge>}
                     </div>
                   )}

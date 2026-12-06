@@ -77,7 +77,8 @@ export function parseFinanzasSheet(rows: unknown[][], o: ExcelImportOptions): Ex
     if (direct && direct.kind === kind) return direct
     const mapped = kind === 'ingreso' ? LEGACY_INCOME_MAP[p] : LEGACY_CATEGORY_MAP[p]
     if (mapped) return catByName.get(plain(mapped)) ?? null
-    if (direct) return kind === 'ingreso' ? catByName.get('otros ingresos') ?? null : null
+    // Una ENTRADA con categoría de gasto (ej. "Hamburguesa Alice" en Comida) es un reembolso de ese gasto
+    if (direct) return kind === 'ingreso' ? direct : null
     return null
   }
 
