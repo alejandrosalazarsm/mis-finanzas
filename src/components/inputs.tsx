@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { CalendarDays } from 'lucide-react'
-import { dmyToIso, isoToDmy, plainNumber } from '../lib/format'
+import { dmyToIso, isoToDmy, moneyText, typedMoney } from '../lib/format'
 import { normalizeConcept } from '../lib/rules'
 import type { Category, CategoryGroup, CategoryKind, MerchantRule } from '../lib/types'
 import { cx, Input, Select } from './ui'
@@ -42,22 +42,30 @@ export function DateInput({ value, onChange, id, required }: { value: string; on
   )
 }
 
-/** Valor en pesos con separador de miles mientras se escribe */
+/** Valor en pesos con separador de miles mientras se escribe y hasta 2 decimales (con coma) */
 export function MoneyInput({ value, onChange, id, autoFocus }: { value: number | null; onChange: (n: number | null) => void; id?: string; autoFocus?: boolean }) {
+  const [text, setText] = useState(moneyText(value))
+  // Si el valor cambia desde fuera (ej. al limpiar el formulario), actualizar el texto
+  useEffect(() => {
+    if (typedMoney(text).value !== value) setText(moneyText(value))
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [value])
   return (
     <div className="relative">
       <span className="pointer-events-none absolute inset-y-0 left-3 flex items-center text-sm text-muted">$</span>
       <Input
         id={id}
         autoFocus={autoFocus}
-        inputMode="numeric"
+        inputMode="decimal"
         placeholder="0"
         className="tabular pl-7 text-right"
-        value={value == null ? '' : plainNumber(value)}
+        value={text}
         onChange={(e) => {
-          const digits = e.target.value.replace(/\D/g, '')
-          onChange(digits ? Number(digits) : null)
+          const r = typedMoney(e.target.value)
+          setText(r.text)
+          onChange(r.value)
         }}
+        onBlur={() => { if (text.endsWith(',')) setText(text.slice(0, -1)) }}
       />
     </div>
   )

@@ -1,10 +1,12 @@
 const cop = new Intl.NumberFormat('es-CO', { style: 'currency', currency: 'COP', maximumFractionDigits: 0 })
+const cop2 = new Intl.NumberFormat('es-CO', { style: 'currency', currency: 'COP', minimumFractionDigits: 2, maximumFractionDigits: 2 })
 const copCompact = new Intl.NumberFormat('es-CO', { notation: 'compact', maximumFractionDigits: 1 })
 const num = new Intl.NumberFormat('es-CO', { maximumFractionDigits: 0 })
 
-/** $ 1.234.567 */
+/** $ 1.234.567 — o $ 1.234.567,50 si tiene centavos */
 export function money(n: number): string {
-  return cop.format(Math.round(n || 0)).replace(/ /g, ' ')
+  const v = Math.round((n || 0) * 100) / 100
+  return (Number.isInteger(v) ? cop : cop2).format(v).replace(/ /g, ' ')
 }
 
 /** $ 1,2 M — para ejes de gráficos */
@@ -14,6 +16,40 @@ export function moneyShort(n: number): string {
 
 export function plainNumber(n: number): string {
   return num.format(Math.round(n || 0))
+}
+
+/** Texto de un valor para el campo de dinero: 1234567.5 → "1.234.567,5" */
+export function moneyText(n: number | null): string {
+  if (n == null) return ''
+  const [int, dec] = (Math.round(n * 100) / 100).toString().split('.')
+  return num.format(Number(int)) + (dec ? ',' + dec : '')
+}
+
+/**
+ * Interpreta lo que el usuario escribe en un campo de dinero (formato colombiano).
+ * Los puntos de miles los pone la app; la coma (o un punto escrito al final) inicia los decimales (máx. 2).
+ */
+export function typedMoney(raw: string): { text: string; value: number | null } {
+  let s = raw.replace(/[^\d.,]/g, '')
+  if (!s) return { text: '', value: null }
+  let intPart: string
+  let decPart: string | null = null
+  const comma = s.indexOf(',')
+  if (comma >= 0) {
+    intPart = s.slice(0, comma)
+    decPart = s.slice(comma + 1)
+  } else if (/\.\d{0,2}$/.test(s) && !/\.\d{3}/.test(s.slice(s.lastIndexOf('.')))) {
+    // "45000." o "45000.5": un punto escrito al final se toma como decimal
+    const dot = s.lastIndexOf('.')
+    intPart = s.slice(0, dot)
+    decPart = s.slice(dot + 1)
+  } else intPart = s
+  intPart = intPart.replace(/\D/g, '').replace(/^0+(?=\d)/, '')
+  if (decPart != null) decPart = decPart.replace(/\D/g, '').slice(0, 2)
+  const intNum = intPart ? Number(intPart) : 0
+  const text = (intPart ? num.format(intNum) : '0') + (decPart != null ? ',' + decPart : '')
+  const value = Number(`${intNum}.${decPart || '0'}`)
+  return { text, value }
 }
 
 export function pct(n: number, digits = 0): string {

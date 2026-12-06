@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { dmyToIso, isoToDmy, money, parseAmount } from '../format'
+import { dmyToIso, isoToDmy, money, moneyText, parseAmount, typedMoney } from '../format'
 import { learnFrom, looksLikeCardPayment, matchRule, normalizeConcept } from '../rules'
 import { buildSeed } from '../seed'
 import { parseFinanzasSheet } from '../importExcel'
@@ -41,7 +41,21 @@ describe('format', () => {
     expect(parseAmount('')).toBeNull()
   })
   it('formatea pesos', () => {
-    expect(money(1234567)).toMatch(/1\.234\.567/)
+    expect(money(1234567)).toMatch(/1\.234\.567$/)
+    expect(money(1234567.5)).toMatch(/1\.234\.567,50$/)
+  })
+  it('acepta decimales al escribir valores', () => {
+    expect(typedMoney('45000')).toEqual({ text: '45.000', value: 45000 })
+    expect(typedMoney('45.000,')).toEqual({ text: '45.000,', value: 45000 })
+    expect(typedMoney('45.000,5')).toEqual({ text: '45.000,5', value: 45000.5 })
+    expect(typedMoney('45.000,505')).toEqual({ text: '45.000,50', value: 45000.5 })
+    expect(typedMoney('45000.')).toEqual({ text: '45.000,', value: 45000 })
+    expect(typedMoney('45000.25')).toEqual({ text: '45.000,25', value: 45000.25 })
+    expect(typedMoney('1.234.5678')).toEqual({ text: '12.345.678', value: 12345678 }) // puntos de miles, no decimales
+    expect(typedMoney(',5')).toEqual({ text: '0,5', value: 0.5 })
+    expect(typedMoney('')).toEqual({ text: '', value: null })
+    expect(moneyText(3609.5)).toBe('3.609,5')
+    expect(moneyText(1095271)).toBe('1.095.271')
   })
 })
 
