@@ -27,7 +27,7 @@ interface NewTx {
 }
 
 type Step = 'type' | 'date' | 'date_text' | 'concept' | 'cat_suggest' | 'group' | 'category' | 'account' | 'card' | 'from' | 'amount' | 'notes' | 'confirm' | 'fix' | 'done'
-interface Draft { kind?: Kind; date?: string; concept?: string; category_id?: string | null; suggested_id?: string | null; account_id?: string; from_account_id?: string | null; amount?: number; notes?: string }
+interface Draft { kind?: Kind; date?: string; concept?: string; category_id?: string | null; suggested_id?: string | null; last_account_id?: string | null; account_id?: string; from_account_id?: string | null; amount?: number; notes?: string }
 export interface Session { step: Step; draft: Draft; editing?: boolean; groupId?: string }
 
 export interface Db {
@@ -166,8 +166,10 @@ export function createBot(db: Db, tg: Tg, now: () => number = Date.now) {
       }
       case 'account': {
         const accs = (await db.accounts(userId)).filter((a) => a.active)
-        const q = d.kind === 'gasto' ? '¿Con qué pagaste?' : '¿A qué cuenta llegó el dinero?'
-        return tg.send(chatId, `🏦 <b>${q}</b>`, [...rows(accs.map((a) => ({ text: a.name, data: `a:${a.id}` }))), [CANCEL]])
+          .sort((a, b) => Number(b.id === d.last_account_id) - Number(a.id === d.last_account_id))
+        const q = d.kind === 'gasto' ? '¿Salió de la tarjeta débito o de la de crédito?' : '¿A qué cuenta llegó el dinero?'
+        const btn = (a: Account) => ({ text: a.id === d.last_account_id ? `${a.name} (la última vez)` : a.name, data: `a:${a.id}` })
+        return tg.send(chatId, `🏦 <b>${q}</b>`, [...rows(accs.map(btn), 1), [CANCEL]])
       }
       case 'card': {
         const cards = (await db.accounts(userId)).filter((a) => a.active && a.kind === 'credito')
@@ -234,8 +236,7 @@ export function createBot(db: Db, tg: Tg, now: () => number = Date.now) {
         const cards = accs.filter((a) => a.kind === 'credito')
         if (cards.length === 1) { d.account_id = cards[0].id; return next(chatId, userId, s) }
         step = 'card'
-      } else if (accs.length === 1) { d.account_id = accs[0].id; return next(chatId, userId, s) }
-      else step = 'account'
+      } else step = 'account' // siempre se pregunta, aunque haya una sola cuenta
     } else if (d.kind === 'pago_tarjeta' && d.from_account_id === undefined) step = 'from'
     else if (d.amount == null) step = 'amount'
     else if (d.notes == null) step = 'notes'
@@ -256,7 +257,8 @@ export function createBot(db: Db, tg: Tg, now: () => number = Date.now) {
       d.suggested_id = c && c.kind === catKindFor(d.kind!) ? c.id : null
       if (s.editing) delete d.category_id // al cambiar el concepto, volver a confirmar la categoría
       if (s.editing) s.editing = false
-      if (rule?.account_id && !d.account_id) d.account_id = rule.account_id
+      // Recordar con qué cuenta se usó este concepto, solo para mostrarla primero (no se elige sola)
+      d.last_account_id = r?.account_id ?? null
     }
     await next(chatId, userId, s)
   }

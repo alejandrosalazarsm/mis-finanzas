@@ -67,7 +67,7 @@ describe('bot de Telegram', () => {
     await t.say('D1 Amsterdam')
     expect(t.last().text).toContain('Mercado') // sugerida por las reglas
     await t.press('Usar Mercado')
-    expect(t.last().text).toContain('¿Con qué pagaste?')
+    expect(t.last().text).toContain('¿Salió de la tarjeta débito o de la de crédito?')
     await t.press('Tarjeta de Crédito')
     expect(t.last().text).toContain('valor')
     await t.say('45.000,50')
@@ -179,6 +179,24 @@ describe('bot de Telegram', () => {
     await t.press('Menú')
     await t.press('Resumen')
     expect(t.last().text).toContain('Resumen de diciembre')
+  })
+
+  it('siempre pregunta la cuenta aunque el concepto frecuente se haya usado con crédito', async () => {
+    const t = setup()
+    const r = t.state.rules.find((x) => x.pattern === 'D1')!
+    Object.assign(r, { uses: 5, account_id: t.seed.accounts[1].id }) // la última vez fue con crédito
+    await t.say('Hola')
+    await t.press('Gasto')
+    await t.press('Hoy')
+    await t.press('D1') // concepto frecuente
+    await t.press('Usar Mercado')
+    expect(t.last().text).toContain('¿Salió de la tarjeta débito o de la de crédito?')
+    expect(t.last().kb![0][0].text).toBe('Tarjeta de Crédito (la última vez)')
+    await t.press('Tarjeta Débito')
+    await t.say('20000')
+    await t.press('Sin notas')
+    await t.press('Guardar')
+    expect(t.state.txs[0]).toMatchObject({ account_id: t.seed.accounts[0].id, category_id: t.cat('Mercado') })
   })
 
   it('entiende valores y fechas', () => {
