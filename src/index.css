@@ -1,0 +1,83 @@
+@import 'tailwindcss';
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme {
+  --font-sans: 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --color-page: var(--c-page);
+  --color-surface: var(--c-surface);
+  --color-surface-2: var(--c-surface-2);
+  --color-line: var(--c-line);
+  --color-ink: var(--c-ink);
+  --color-ink-2: var(--c-ink-2);
+  --color-muted: var(--c-muted);
+  --color-brand: var(--c-brand);
+  --color-brand-ink: var(--c-brand-ink);
+  --color-brand-soft: var(--c-brand-soft);
+  --color-pos: var(--c-pos);
+  --color-neg: var(--c-neg);
+  --color-warn: var(--c-warn);
+}
+
+:root {
+  color-scheme: light;
+  --c-page: #f6f7f5;
+  --c-surface: #fcfcfb;
+  --c-surface-2: #f0f1ee;
+  --c-line: #e1e0d9;
+  --c-ink: #0b0b0b;
+  --c-ink-2: #52514e;
+  --c-muted: #898781;
+  --c-brand: #0f766e;
+  --c-brand-ink: #ffffff;
+  --c-brand-soft: #e0f2ef;
+  --c-pos: #006300;
+  --c-neg: #c42f2f;
+  --c-warn: #b26b00;
+  /* gráficos */
+  --grid: #e1e0d9;
+  --axis: #c3c2b7;
+  --series-1: #2a78d6;
+  --series-2: #eb6834;
+  --series-3: #1baf7a;
+}
+
+.dark {
+  color-scheme: dark;
+  --c-page: #0d0d0d;
+  --c-surface: #1a1a19;
+  --c-surface-2: #242422;
+  --c-line: #2c2c2a;
+  --c-ink: #f0efec;
+  --c-ink-2: #c3c2b7;
+  --c-muted: #898781;
+  --c-brand: #2bb5a6;
+  --c-brand-ink: #06201d;
+  --c-brand-soft: #12302c;
+  --c-pos: #0ca30c;
+  --c-neg: #e66767;
+  --c-warn: #fab219;
+  --grid: #2c2c2a;
+  --axis: #383835;
+  --series-1: #3987e5;
+  --series-2: #d95926;
+  --series-3: #199e70;
+}
+
+html, body, #root { min-height: 100%; }
+body {
+  background: var(--c-page);
+  color: var(--c-ink);
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+}
+
+.tabular { font-variant-numeric: tabular-nums; }
+
+/* Recharts: texto de ejes con tinta apagada */
+.recharts-cartesian-axis-tick-value { fill: var(--c-muted); font-size: 12px; }
+.recharts-tooltip-cursor { fill: var(--c-surface-2); }
+.recharts-surface:focus, .recharts-wrapper:focus, .recharts-sector:focus { outline: none; }
+
+input[type='date']::-webkit-calendar-picker-indicator { cursor: pointer; opacity: 0.6; }
+.dark input[type='date']::-webkit-calendar-picker-indicator { filter: invert(1); }
