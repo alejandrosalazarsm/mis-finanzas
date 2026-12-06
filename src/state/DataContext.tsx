@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { backend, emptyDB } from '../lib/backend'
 import { buildSeed } from '../lib/seed'
+import { planDedupe } from '../lib/dedupe'
 import { learnFrom } from '../lib/rules'
 import { setExpenseCategories, setSavingCategories } from '../lib/analytics'
 import { monthOf, todayIso, uid, validIso, addMonths } from '../lib/format'
@@ -27,6 +28,52 @@ interface DataApi {
 
 const Ctx = createContext<DataApi | null>(null)
 
+/**
+ * Una sola carga a la vez por usuario. Evita que dos cargas simultáneas (p. ej. el modo de desarrollo
+ * de React, que monta todo dos veces) vean la cuenta vacía y creen los datos iniciales dos veces.
+ */
+const inflight = new Map<string, Promise<DB>>()
+
+async function loadAll(): Promise<DB> {
+  const next = emptyDB()
+  const tables = Object.keys(next) as TableName[]
+  const lists = await Promise.all(tables.map((t) => backend.list(t)))
+  tables.forEach((t, i) => { (next as unknown as Record<string, AnyRow[]>)[t] = lists[i] })
+  // Primera vez: crear cuentas, categorías y reglas iniciales
+  if (next.accounts.length === 0 && next.categories.length === 0) {
+    const s = buildSeed(uid)
+    await backend.insert('accounts', s.accounts as unknown as AnyRow[])
+    await backend.insert('category_groups', s.groups as unknown as AnyRow[])
+    await backend.insert('categories', s.categories as unknown as AnyRow[])
+    await backend.insert('merchant_rules', s.rules as unknown as AnyRow[])
+    next.accounts = s.accounts
+    next.category_groups = s.groups
+    next.categories = s.categories
+    next.merchant_rules = s.rules
+  }
+  // Reparar duplicados (cuentas, categorías o conceptos con el mismo nombre). Primero se reasignan los
+  // movimientos y después se borran los sobrantes, para no perder nada.
+  const plan = planDedupe(next)
+  if (plan.updates.length || Object.keys(plan.deletes).length) {
+    for (const u of plan.updates) await backend.update(u.table, u.id, u.patch)
+    for (const t of ['merchant_rules', 'categories', 'category_groups', 'accounts'] as TableName[]) {
+      const ids = plan.deletes[t]
+      if (ids?.length) await backend.remove(t, ids)
+    }
+    Object.assign(next, plan.db)
+  }
+  // Movimientos recurrentes pendientes
+  const generated = generateRecurring(next)
+  if (generated.txs.length) {
+    await backend.insert('transactions', generated.txs as unknown as AnyRow[])
+    for (const r of generated.updates) await backend.update('recurring', r.id, { last_generated: r.last_generated })
+    next.transactions = [...next.transactions, ...generated.txs]
+    next.recurring = next.recurring.map((r) => generated.updates.find((u) => u.id === r.id) ?? r)
+  }
+  next.transactions.sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : b.created_at.localeCompare(a.created_at)))
+  return next
+}
+
 export function DataProvider({ children, userKey }: { children: ReactNode; userKey: string }) {
   const [db, setDb] = useState<DB>(emptyDB)
   const [loading, setLoading] = useState(true)
@@ -45,38 +92,18 @@ export function DataProvider({ children, userKey }: { children: ReactNode; userK
     setLoading(true)
     setError(null)
     try {
-      const next = emptyDB()
-      const tables = Object.keys(next) as TableName[]
-      const lists = await Promise.all(tables.map((t) => backend.list(t)))
-      tables.forEach((t, i) => { (next as unknown as Record<string, AnyRow[]>)[t] = lists[i] })
-      // Primera vez: crear cuentas, categorías y reglas iniciales
-      if (next.accounts.length === 0 && next.categories.length === 0) {
-        const s = buildSeed(uid)
-        await backend.insert('accounts', s.accounts as unknown as AnyRow[])
-        await backend.insert('category_groups', s.groups as unknown as AnyRow[])
-        await backend.insert('categories', s.categories as unknown as AnyRow[])
-        await backend.insert('merchant_rules', s.rules as unknown as AnyRow[])
-        next.accounts = s.accounts
-        next.category_groups = s.groups
-        next.categories = s.categories
-        next.merchant_rules = s.rules
+      let p = inflight.get(userKey)
+      if (!p) {
+        p = loadAll().finally(() => inflight.delete(userKey))
+        inflight.set(userKey, p)
       }
-      // Movimientos recurrentes pendientes
-      const generated = generateRecurring(next)
-      if (generated.txs.length) {
-        await backend.insert('transactions', generated.txs as unknown as AnyRow[])
-        for (const r of generated.updates) await backend.update('recurring', r.id, { last_generated: r.last_generated })
-        next.transactions = [...next.transactions, ...generated.txs]
-        next.recurring = next.recurring.map((r) => generated.updates.find((u) => u.id === r.id) ?? r)
-      }
-      next.transactions.sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : b.created_at.localeCompare(a.created_at)))
-      setDb(next)
+      setDb(await p)
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e))
     } finally {
       setLoading(false)
     }
-  }, [])
+  }, [userKey])
 
   useEffect(() => { void reload() }, [reload, userKey])
 
