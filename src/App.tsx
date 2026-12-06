@@ -12,6 +12,7 @@ const Dashboard = lazy(() => import('./pages/Dashboard'))
 const Movimientos = lazy(() => import('./pages/Movimientos'))
 const Analisis = lazy(() => import('./pages/Analisis'))
 const Tarjeta = lazy(() => import('./pages/Tarjeta'))
+const Debito = lazy(() => import('./pages/Debito'))
 const Presupuestos = lazy(() => import('./pages/Presupuestos'))
 const Metas = lazy(() => import('./pages/Metas'))
 const Categorias = lazy(() => import('./pages/Categorias'))
@@ -49,6 +50,7 @@ function Loaded() {
           <Route index element={<Dashboard />} />
           <Route path="movimientos" element={<Movimientos />} />
           <Route path="analisis" element={<Analisis />} />
+          <Route path="debito" element={<Debito />} />
           <Route path="tarjeta" element={<Tarjeta />} />
           <Route path="presupuestos" element={<Presupuestos />} />
           <Route path="metas" element={<Metas />} />

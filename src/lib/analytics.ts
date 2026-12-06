@@ -79,6 +79,19 @@ export function balances(accounts: Account[], txs: Transaction[], upToIso?: stri
   return out
 }
 
+/**
+ * Cuánto cambia el saldo de una cuenta débito con un movimiento: + entra dinero, − sale.
+ * (Para una cuenta crédito, el mismo cálculo con signo invertido es el cambio de la deuda.)
+ */
+export function debitEffect(t: Transaction, accountId: string): number {
+  let v = 0
+  if (t.type === 'pago_tarjeta') {
+    if (t.account_id === accountId) v += t.amount
+    if (t.from_account_id === accountId) v -= t.amount
+  } else if (t.account_id === accountId) v = t.type === 'ingreso' ? t.amount : -t.amount
+  return v
+}
+
 export interface MonthTotals { month: string; ingresos: number; gastos: number; ahorroInv: number; neto: number; tasaAhorro: number }
 
 /**

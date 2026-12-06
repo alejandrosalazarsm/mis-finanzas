@@ -1,22 +1,23 @@
 import { createContext, Suspense, useContext, useState, type ReactNode } from 'react'
 import { NavLink, Outlet } from 'react-router-dom'
-import { BarChart3, CreditCard, Home, List, Menu, Moon, PiggyBank, Plus, Settings, Sun, Tags, Target, X, CloudOff } from 'lucide-react'
+import { BarChart3, CreditCard, Home, Landmark, List, Menu, Moon, PiggyBank, Plus, Settings, Sun, Tags, Target, X, CloudOff } from 'lucide-react'
 import { TransactionForm, type FormMode } from './TransactionForm'
 import { cx } from './ui'
 import { isCloud } from '../lib/backend'
 import { useAuth } from '../state/Auth'
 
-const NAV = [
+const NAV: { to: string; label: string; icon: typeof Home; end?: boolean; short?: string }[] = [
   { to: '/', label: 'Inicio', icon: Home, end: true },
   { to: '/movimientos', label: 'Movimientos', icon: List },
   { to: '/analisis', label: 'Análisis', icon: BarChart3 },
-  { to: '/tarjeta', label: 'Tarjeta de crédito', icon: CreditCard },
+  { to: '/debito', label: 'Tarjeta débito', icon: Landmark, short: 'Débito' },
+  { to: '/tarjeta', label: 'Tarjeta de crédito', icon: CreditCard, short: 'Crédito' },
   { to: '/presupuestos', label: 'Presupuestos', icon: Target },
   { to: '/metas', label: 'Metas de ahorro', icon: PiggyBank },
   { to: '/categorias', label: 'Categorías y conceptos', icon: Tags },
   { to: '/configuracion', label: 'Configuración', icon: Settings },
 ]
-const MOBILE = [NAV[0], NAV[1], NAV[2], NAV[3]]
+const MOBILE = [NAV[0], NAV[1], NAV[2], NAV[3], NAV[4]]
 
 const FormCtx = createContext<(m: FormMode) => void>(() => {})
 export const useTxForm = () => useContext(FormCtx)
@@ -89,9 +90,9 @@ export function Layout() {
         </button>
 
         <nav className="fixed inset-x-0 bottom-0 z-30 flex border-t border-line bg-surface pb-[env(safe-area-inset-bottom)] md:hidden">
-          {MOBILE.map(({ to, label, icon: Icon, end }) => (
+          {MOBILE.map(({ to, label, short, icon: Icon, end }) => (
             <NavLink key={to} to={to} end={end} className={({ isActive }) => cx('flex flex-1 flex-col items-center gap-0.5 py-2 text-[11px]', isActive ? 'text-brand' : 'text-muted')}>
-              <Icon className="size-5" /> {label.split(' ')[0]}
+              <Icon className="size-5" /> {short ?? label.split(' ')[0]}
             </NavLink>
           ))}
           <button onClick={() => setMenu(true)} className="flex flex-1 flex-col items-center gap-0.5 py-2 text-[11px] text-muted"><Menu className="size-5" /> Más</button>

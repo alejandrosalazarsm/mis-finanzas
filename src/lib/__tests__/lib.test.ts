@@ -4,7 +4,7 @@ import { learnFrom, looksLikeCardPayment, matchRule, normalizeConcept } from '..
 import { buildSeed } from '../seed'
 import { parseFinanzasSheet } from '../importExcel'
 import { buildBankRows, similar } from '../importBank'
-import { balances, byCategory, catMap, monthlyTotals, setExpenseCategories } from '../analytics'
+import { balances, byCategory, catMap, debitEffect, monthlyTotals, setExpenseCategories } from '../analytics'
 import { detectRecurring, generateInsights } from '../insights'
 import type { Account, BankMapping, Transaction } from '../types'
 
@@ -124,6 +124,11 @@ describe('importador del Excel', () => {
     expect(b.get(credit.id)).toBe(2000000 + 1095271 + 53187 - 2509775 - 772000)
     const [m] = monthlyTotals(res.transactions, ['2026-10'])
     expect(m.gastos).toBe(171000 + 13990 + 1095271 + 53187)
+  })
+  it('el saldo fila a fila del débito llega al mismo saldo final', () => {
+    const accs: Account[] = [{ ...debit, initial_balance: 500000 }, { ...credit, initial_balance: 2000000 }]
+    const running = res.transactions.reduce((b, t) => b + debitEffect(t, debit.id), 500000)
+    expect(running).toBe(balances(accs, res.transactions).get(debit.id))
   })
   it('no reimporta lo que ya existe', () => {
     const again = parseFinanzasSheet(rows, { year: 2026, debitId: debit.id, creditId: credit.id, categories: seed.categories, rules: seed.rules, existing: res.transactions, makeId: id, decodeDate: decode, nowIso: '' })

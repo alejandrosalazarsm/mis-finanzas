@@ -66,10 +66,10 @@ export default function Dashboard() {
       </div>
 
       <div className="mt-3 grid gap-3 sm:grid-cols-2">
-        <div className="rounded-2xl border border-line bg-surface p-4">
+        <Link to="/debito" className="rounded-2xl border border-line bg-surface p-4 hover:bg-surface-2/60">
           <p className="text-sm text-muted">Saldo en débito al cierre del mes</p>
           <p className="mt-1 text-2xl font-semibold tracking-tight">{money(debitBal)}</p>
-        </div>
+        </Link>
         <Link to="/tarjeta" className="rounded-2xl border border-line bg-surface p-4 hover:bg-surface-2/60">
           <p className="text-sm text-muted">Deuda tarjeta de crédito</p>
           <p className="mt-1 text-2xl font-semibold tracking-tight">{money(creditDebt)}</p>
