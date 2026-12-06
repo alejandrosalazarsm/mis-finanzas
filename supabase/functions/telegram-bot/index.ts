@@ -551,20 +551,32 @@ async function serve(req: Request): Promise<Response> {
   const secret = await webhookSecret(token)
   const url = new URL(req.url)
 
-  // Activación: conecta Telegram con esta función (abrir una vez en el navegador)
+  // Activación: conecta Telegram con esta función (abrir una vez en el navegador).
+  // Supabase muestra las respuestas de las funciones como texto plano, así que la respuesta es texto.
   if (req.method === 'GET' && url.searchParams.has('setup')) {
     const self = `${env('SUPABASE_URL')}/functions/v1/telegram-bot`
-    const r = await fetch(`https://api.telegram.org/bot${token}/setWebhook`, {
-      method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ url: self, secret_token: secret, allowed_updates: ['message', 'callback_query'], drop_pending_updates: true }),
-    })
-    const me = await (await fetch(`https://api.telegram.org/bot${token}/getMe`)).json()
-    const ok = r.ok
-    const html = `<!doctype html><meta charset="utf-8"><body style="font-family:system-ui;padding:2rem;max-width:40rem">
-      <h1>${ok ? '✅ Bot activado' : '❌ No se pudo activar'}</h1>
-      <p>${ok ? `Tu bot <b>@${me?.result?.username ?? ''}</b> ya está conectado. Vuelve a la app y sigue el paso de <b>Configuración → Bot de Telegram</b>.` : 'Revisa que el token de TELEGRAM_BOT_TOKEN sea correcto.'}</p>
-      <pre style="background:#eee;padding:1rem;white-space:pre-wrap">${ok ? '' : (await r.text()).replace(/</g, '&lt;')}</pre></body>`
-    return new Response(html, { headers: { 'Content-Type': 'text/html; charset=utf-8' } })
+    const text = (body: string, status = 200) => new Response(body, { status, headers: { 'Content-Type': 'text/plain; charset=utf-8' } })
+    const me = await (await fetch(`https://api.telegram.org/bot${token}/getMe`)).json().catch(() => null)
+    if (!me?.ok) return text('NO SE PUDO ACTIVAR: el token de TELEGRAM_BOT_TOKEN no es valido. Revisalo en Supabase > Edge Functions > Secrets.', 400)
+    // Si ya está activado con esta misma dirección, no hace falta repetirlo
+    const info = await (await fetch(`https://api.telegram.org/bot${token}/getWebhookInfo`)).json().catch(() => null)
+    if (info?.result?.url === self) return text(`BOT ACTIVADO. Tu bot @${me.result.username} ya estaba conectado. Vuelve a la app: Configuracion > Bot de Telegram.`)
+    let last = ''
+    for (let i = 0; i < 4; i++) {
+      const r = await fetch(`https://api.telegram.org/bot${token}/setWebhook`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ url: self, secret_token: secret, allowed_updates: ['message', 'callback_query'], drop_pending_updates: true }),
+      })
+      const j = await r.json().catch(() => ({}))
+      if (j.ok) return text(`BOT ACTIVADO. Tu bot @${me.result.username} ya esta conectado. Vuelve a la app: Configuracion > Bot de Telegram.`)
+      last = JSON.stringify(j)
+      const wait = j?.parameters?.retry_after
+      if (!wait) break
+      await new Promise((res) => setTimeout(res, (wait + 1) * 1000)) // Telegram pidió esperar
+    }
+    return text(`NO SE PUDO ACTIVAR. Espera unos segundos y recarga esta pagina una sola vez.
+
+Detalle: ${last}`, 502)
   }
 
   if (req.method !== 'POST') return new Response('ok')
